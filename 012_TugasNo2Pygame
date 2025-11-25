@@ -1,0 +1,194 @@
+import pygame
+import sys
+import random
+import time
+
+# Inisialisasi pygame
+pygame.init()
+
+# Suara makan (opsional)
+eat_sound = pygame.mixer.Sound("eat.mp3")
+
+
+# -----------------------------
+#  Kelas Dasar GameObject
+# -----------------------------
+class GameObject:
+    def __init__(self, color, position):
+        self.color = color
+        self.position = position
+
+    def draw(self, window):
+        pygame.draw.rect(
+            window,
+            self.color,
+            pygame.Rect(self.position[0], self.position[1], 10, 10)
+        )
+
+
+# -----------------------------
+#  Kelas Snake
+# -----------------------------
+class Snake(GameObject):
+    def __init__(self, position):
+        super().__init__(pygame.Color(0, 255, 0), position)
+        self.body = [
+            list(position),
+            [position[0] - 10, position[1]],
+            [position[0] - 20, position[1]]
+        ]
+        self.direction = 'RIGHT'
+        self.change_to = self.direction
+
+    def change_direction(self, direction):
+        opposites = {
+            'UP': 'DOWN',
+            'DOWN': 'UP',
+            'LEFT': 'RIGHT',
+            'RIGHT': 'LEFT'
+        }
+        if direction != opposites.get(self.direction):
+            self.change_to = direction
+
+    def move(self):
+        self.direction = self.change_to
+        movement = {
+            'UP':    (0, -10),
+            'DOWN':  (0, 10),
+            'LEFT':  (-10, 0),
+            'RIGHT': (10, 0)
+        }
+        dx, dy = movement[self.direction]
+        self.position[0] += dx
+        self.position[1] += dy
+        self.body.insert(0, list(self.position))
+
+    def shrink(self):
+        self.body.pop()
+
+    def draw(self, window):
+        for pos in self.body:
+            pygame.draw.rect(window, self.color, pygame.Rect(pos[0], pos[1], 10, 10))
+
+    def check_collision(self, max_x, max_y):
+        if self.position[0] < 0 or self.position[0] > max_x - 10:
+            return True
+        if self.position[1] < 0 or self.position[1] > max_y - 10:
+            return True
+        if self.position in self.body[1:]:
+            return True
+        return False
+
+
+# -----------------------------
+#  Kelas Apple
+# -----------------------------
+class Apple(GameObject):
+    def __init__(self, max_x, max_y, color):
+        super().__init__(color, self.random_position(max_x, max_y))
+
+    @staticmethod
+    def random_position(max_x, max_y):
+        return [
+            random.randrange(1, max_x // 10) * 10,
+            random.randrange(1, max_y // 10) * 10
+        ]
+
+    def respawn(self, max_x, max_y):
+        self.position = self.random_position(max_x, max_y)
+
+
+# -----------------------------
+#  Class Game Utama
+# -----------------------------
+class Game:
+    def __init__(self):
+        self.frame_size_x = 720
+        self.frame_size_y = 480
+
+        self.window = pygame.display.set_mode((self.frame_size_x, self.frame_size_y))
+        pygame.display.set_caption("Snake Game - 2 Apple")
+
+        self.clock = pygame.time.Clock()
+        self.snake = Snake([100, 50])
+
+        self.apple1 = Apple(self.frame_size_x, self.frame_size_y, pygame.Color(255, 0, 0))
+        self.apple2 = Apple(self.frame_size_x, self.frame_size_y, pygame.Color(0, 255, 0))
+
+        self.score = 0
+
+    def game_over(self):
+        font = pygame.font.SysFont('Arial', 90)
+        surface = font.render('YOU DIED', True, pygame.Color(255, 0, 0))
+        rect = surface.get_rect(center=(self.frame_size_x / 2, self.frame_size_y / 4))
+
+        self.window.fill((0, 0, 0))
+        self.window.blit(surface, rect)
+        pygame.display.flip()
+
+        time.sleep(3)
+        pygame.quit()
+        sys.exit()
+
+    def show_score(self):
+        font = pygame.font.SysFont('Arial', 20)
+        surface = font.render(f"Score: {self.score}", True, pygame.Color(0, 0, 0))
+        rect = surface.get_rect(midtop=(72, 15))
+        self.window.blit(surface, rect)
+
+    def handle_keys(self):
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+
+            if event.type == pygame.KEYDOWN:
+                controls = {
+                    pygame.K_UP: 'UP',
+                    pygame.K_DOWN: 'DOWN',
+                    pygame.K_LEFT: 'LEFT',
+                    pygame.K_RIGHT: 'RIGHT'
+                }
+                if event.key in controls:
+                    direction = controls[event.key]
+                    self.snake.change_direction(direction)
+
+    def run(self):
+        while True:
+            self.handle_keys()
+            self.snake.move()
+
+            # Cek makan apple
+            if self.snake.position == self.apple1.position:
+                eat_sound.play()
+                self.score += 1
+                self.apple1.respawn(self.frame_size_x, self.frame_size_y)
+
+            elif self.snake.position == self.apple2.position:
+                eat_sound.play()
+                self.score += 1
+                self.apple2.respawn(self.frame_size_x, self.frame_size_y)
+
+            else:
+                self.snake.shrink()
+
+            # Cek tabrakan
+            if self.snake.check_collision(self.frame_size_x, self.frame_size_y):
+                self.game_over()
+
+            # Gambar layar
+            self.window.fill((255, 255, 255))
+            self.snake.draw(self.window)
+            self.apple1.draw(self.window)
+            self.apple2.draw(self.window)
+            self.show_score()
+
+            pygame.display.update()
+            self.clock.tick(10)
+
+
+# -----------------------------
+#  Jalankan Game
+# -----------------------------
+if __name__ == "__main__":
+    Game().run()
